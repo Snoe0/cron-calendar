@@ -1,0 +1,9 @@
+name: cron-calendar
+version: 0.1.0
+description: "Calendar view of every scheduled cron job across all profiles (month / week), with pause, resume and remove."
+author: Yuri Korolev
+license: MIT
+requires_hermes: ">=0.21"
+tags: [desktop, cron, calendar]
+provides_tools: []
+provides_hooks: []

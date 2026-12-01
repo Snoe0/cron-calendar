@@ -1,0 +1,1 @@
+{ "name": "cron-calendar", "label": "Cron Calendar", "description": "Calendar of scheduled cron jobs", "icon": "Calendar", "version": "0.1.0", "api": "plugin_api.py" }
