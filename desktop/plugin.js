@@ -116,11 +116,11 @@ function MonthGrid({ range, anchor, byDay, selectedId, onSelect, onOpenWeek }) {
     }, i))
   }
   return jsxs('div', { className: 'flex h-full min-h-0 flex-col', children: [
-    jsx('div', { className: 'grid grid-cols-7 border-b border-(--ui-stroke-secondary) text-[0.6875rem] text-(--ui-text-tertiary)',
+    jsx('div', { className: 'border-b border-(--ui-stroke-secondary) text-[0.6875rem] text-(--ui-text-tertiary)', style: { display:'grid',gridTemplateColumns:'repeat(7, minmax(0, 1fr))' },
       children: WEEKDAYS.map(w => jsx('div', { className: 'px-2 py-1', children: w }, w)) }),
     jsx('div', {
-      className: 'grid min-h-0 flex-1 grid-cols-7 overflow-auto border-l border-t border-(--ui-stroke-secondary)',
-      style: { gridTemplateRows: `repeat(${range.days / 7}, minmax(6.5rem, 1fr))` },
+      className: 'min-h-0 flex-1 overflow-auto border-l border-t border-(--ui-stroke-secondary)',
+      style: { display:'grid',gridTemplateColumns:'repeat(7, minmax(0, 1fr))', gridTemplateRows: `repeat(${range.days / 7}, minmax(6.5rem, 1fr))` },
       children: cells
     })
   ] })
@@ -144,7 +144,7 @@ function WeekGrid({ range, byDay, selectedId, onSelect }) {
       ]
     }, i))
   }
-  return jsx('div', { className: 'grid h-full min-h-0 grid-cols-7 overflow-auto border-l border-t border-(--ui-stroke-secondary)', children: cols })
+  return jsx('div', { className: 'h-full min-h-0 overflow-auto border-l border-t border-(--ui-stroke-secondary)', style: { display:'grid',gridTemplateColumns:'repeat(7, minmax(0, 1fr))', gridTemplateRows: '1fr' }, children: cols })
 }
 
 function Field({ label, children }) {
@@ -174,7 +174,7 @@ function Detail({ job, onClose, onChanged }) {
     }
   }
   const failing = job.last_status && job.last_status !== 'ok'
-  return jsxs('aside', { className: 'flex w-80 shrink-0 flex-col gap-3 overflow-auto border-l border-(--ui-stroke-secondary) p-4', children: [
+  return jsxs('aside', { className: 'flex shrink-0 flex-col gap-3 overflow-auto border-l border-(--ui-stroke-secondary) p-4', style: { width: '20rem' }, children: [
     jsxs('div', { className: 'flex items-start justify-between gap-2', children: [
       jsx('div', { className: 'text-base font-semibold', children: job.name }),
       jsx(Button, { type: 'button', variant: 'ghost', size: 'sm', onClick: onClose, children: '✕' })
