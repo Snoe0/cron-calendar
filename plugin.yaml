@@ -1,5 +1,5 @@
 name: cron-calendar
-version: 0.2.0
+version: 0.2.1
 description: "Calendar view of every scheduled cron job across all profiles (month / week), with pause, resume and remove."
 author: Yuri Korolev
 license: MIT

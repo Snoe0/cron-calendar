@@ -225,15 +225,7 @@ function Detail({ ctx, job, onClose, onChanged }) {
       jsx(Badge, { children: job.enabled ? (job.state || 'scheduled') : 'paused' }),
       failing && jsx(Badge, { children: `last: ${job.last_status}` })
     ] }),
-    editing && jsx(EditForm, { ctx, job, onCancel: () => setEditing(false), onSaved: () => { setEditing(false); onChanged() } }),
-    !editing && jsx(Field, { label: 'Schedule', children: `${job.schedule}${job.timezone ? ` (${job.timezone})` : ''}` }),
-    !editing && jsx(Field, { label: 'Next run', children: fmt(job.next_run_at) }),
-    !editing && jsx(Field, { label: 'Last run', children: `${fmt(job.last_run_at)}${job.last_status ? ` · ${job.last_status}` : ''}` }),
-    !editing && job.last_error && jsx(Field, { label: 'Last error', children: job.last_error }),
-    !editing && jsx(Field, { label: 'Delivers to', children: job.deliver || 'local' }),
-    !editing && job.skills?.length > 0 && jsx(Field, { label: 'Skills', children: job.skills.join(', ') }),
-    !editing && jsx(Field, { label: 'Prompt', children: jsx('span', { className: 'whitespace-pre-wrap text-(--ui-text-secondary)', children: job.prompt || '—' }) }),
-    !editing && jsxs('div', { className: 'mt-auto flex flex-wrap gap-2 pt-2', children: [
+    !editing && jsxs('div', { className: 'flex flex-wrap gap-2', children: [
       jsx(Button, { type: 'button', variant: 'outline', disabled: busy, onClick: () => setEditing(true), children: 'Edit' }),
       job.state !== 'completed' && jsx(Button, {
         type: 'button', variant: 'outline', disabled: busy,
@@ -241,6 +233,14 @@ function Detail({ ctx, job, onClose, onChanged }) {
       }),
       jsx(Button, { type: 'button', variant: 'outline', disabled: busy, onClick: () => setConfirm(true), children: 'Remove' })
     ] }),
+    editing && jsx(EditForm, { ctx, job, onCancel: () => setEditing(false), onSaved: () => { setEditing(false); onChanged() } }),
+    !editing && jsx(Field, { label: 'Schedule', children: `${job.schedule}${job.timezone ? ` (${job.timezone})` : ''}` }),
+    !editing && jsx(Field, { label: 'Next run', children: fmt(job.next_run_at) }),
+    !editing && jsx(Field, { label: 'Last run', children: `${fmt(job.last_run_at)}${job.last_status ? ` · ${job.last_status}` : ''}` }),
+    !editing && job.last_error && jsx(Field, { label: 'Last error', children: job.last_error }),
+    !editing && jsx(Field, { label: 'Delivers to', children: job.deliver || 'local' }),
+    !editing && job.skills?.length > 0 && jsx(Field, { label: 'Skills', children: job.skills.join(', ') }),
+    !editing && jsx(Field, { label: 'Prompt', children: jsx('div', { className: 'whitespace-pre-wrap text-(--ui-text-secondary)', style: { maxHeight: '14rem', overflowY: 'auto' }, children: job.prompt || '—' }) }),
     jsx(ConfirmDialog, {
       open: confirm, onClose: () => setConfirm(false), destructive: true,
       title: `Remove “${job.name}”?`, description: 'This deletes the cron job. It cannot be undone.',
@@ -297,7 +297,7 @@ function Page({ ctx }) {
   return jsxs('div', { className: 'flex h-full min-h-0 flex-col', children: [
     jsxs('div', { className: 'flex flex-wrap items-center gap-2 border-b border-(--ui-stroke-secondary) px-4 py-2', children: [
       jsx('div', { className: 'mr-2 text-base font-semibold', children: 'Cron Calendar' }),
-      jsx('span', { className: 'text-[0.625rem] text-(--ui-text-quaternary)', children: 'v0.2' }),
+      jsx('span', { className: 'text-[0.625rem] text-(--ui-text-quaternary)', children: 'v0.2.1' }),
       jsx(Button, { type: 'button', variant: 'outline', size: 'sm', onClick: () => shift(-1), children: '‹' }),
       jsx(Button, { type: 'button', variant: 'outline', size: 'sm', onClick: () => setAnchor(startOfDay(new Date())), children: 'Today' }),
       jsx(Button, { type: 'button', variant: 'outline', size: 'sm', onClick: () => shift(1), children: '›' }),
