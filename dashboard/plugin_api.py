@@ -12,7 +12,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from typing import Optional
+
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
 
 _log = logging.getLogger(__name__)
 router = APIRouter()
@@ -29,6 +32,18 @@ def _roots() -> list[tuple[str, Path]]:
     if pdir.is_dir():
         out += [(p.name, p) for p in sorted(pdir.iterdir()) if p.is_dir()]
     return out
+
+
+def _raw_schedule(s: dict) -> str:
+    """The editable form of a schedule, accepted back by the cron scheduler's parser."""
+    k = s.get("kind")
+    if k == "cron":
+        return s.get("expr", "")
+    if k == "interval":
+        return f"every {s.get('minutes')}m"
+    if k == "once":
+        return s.get("run_at", "")
+    return s.get("display", "")
 
 
 def _parse(value):
@@ -111,12 +126,43 @@ def occurrences(start: str, end: str):
             jobs.append({
                 "id": j.get("id"), "profile": profile, "name": j.get("name") or j.get("id"),
                 "schedule": sched.get("display") or sched.get("expr") or sched.get("kind"),
-                "kind": sched.get("kind"), "timezone": j.get("timezone"),
+                "kind": sched.get("kind"), "schedule_raw": _raw_schedule(sched), "timezone": j.get("timezone"),
                 "enabled": bool(j.get("enabled", True)), "state": j.get("state"),
                 "deliver": j.get("deliver"), "skills": j.get("skills") or [],
-                "prompt": (j.get("prompt") or "")[:400],
+                "prompt": (j.get("prompt") or ""),
                 "next_run_at": j.get("next_run_at"), "last_run_at": j.get("last_run_at"),
                 "last_status": j.get("last_status"), "last_error": j.get("last_error"),
                 "occurrences": times, "truncated": len(times) >= MAX_PER_JOB,
             })
     return {"generated_at": datetime.now(timezone.utc).isoformat(), "jobs": jobs}
+
+
+class JobPatch(BaseModel):
+    name: Optional[str] = None
+    schedule: Optional[str] = None
+    prompt: Optional[str] = None
+    deliver: Optional[str] = None
+    timezone: Optional[str] = None
+
+
+@router.patch("/jobs/{profile}/{job_id}")
+def update_job(profile: str, job_id: str, body: JobPatch):
+    """Edit a job through the same code path as the agent's own cronjob(action='update')."""
+    homes = dict(_roots())
+    if profile not in homes:
+        raise HTTPException(404, f"unknown profile {profile!r}")
+    fields = {k: v.strip() for k, v in body.model_dump(exclude_unset=True).items() if v is not None}
+    if "prompt" in fields:
+        fields["prompt"] = body.prompt  # keep the user's whitespace/newlines
+    if not fields:
+        raise HTTPException(400, "nothing to change")
+    if "name" in fields and not fields["name"]:
+        raise HTTPException(400, "name can't be empty")
+    from cron.plugin_api import _home_scope
+    from tools.cronjob_tools import cronjob
+
+    with _home_scope(homes[profile]):
+        res = json.loads(cronjob(action="update", job_id=job_id, **fields))
+    if not res.get("success", True) or res.get("error"):
+        raise HTTPException(400, res.get("error") or "update failed")
+    return res

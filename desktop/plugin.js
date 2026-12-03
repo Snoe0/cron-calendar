@@ -2,7 +2,7 @@
 // Plain ESM, loaded uncompiled: UI is jsx() calls. Backend: dashboard/plugin_api.py.
 import {
   host, useValue, useQuery, useQueryClient, Button, SegmentedControl, EmptyState, ErrorState, Skeleton,
-  ConfirmDialog, Badge, profileColor, profileColorSoft, cn,
+  ConfirmDialog, Badge, Input, Textarea, profileColor, profileColorSoft, cn,
   ROUTES_AREA, SIDEBAR_NAV_AREA, PALETTE_AREA
 } from '@hermes/plugin-sdk'
 import { useState, useMemo } from 'react'
@@ -156,7 +156,48 @@ function Field({ label, children }) {
 
 const fmt = iso => (iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—')
 
-function Detail({ job, onClose, onChanged }) {
+const TZ_HINT = Intl.DateTimeFormat().resolvedOptions().timeZone
+
+function EditForm({ ctx, job, onCancel, onSaved }) {
+  const [f, setF] = useState({ name: job.name || '', schedule: job.schedule_raw || '', timezone: job.timezone || '', deliver: job.deliver || '', prompt: job.prompt || '' })
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState(null)
+  const set = k => e => setF(p => ({ ...p, [k]: e.target.value }))
+  const L = text => jsx('div', { className: 'mb-1 text-[0.6875rem] uppercase tracking-wide text-(--ui-text-quaternary)', children: text })
+  const save = async () => {
+    setBusy(true); setErr(null)
+    const body = {}
+    for (const k of Object.keys(f)) {
+      const orig = k === 'schedule' ? (job.schedule_raw || '') : (job[k] || '')
+      if (f[k] !== orig) body[k] = f[k]
+    }
+    if (!Object.keys(body).length) { setBusy(false); onCancel(); return }
+    try {
+      await ctx.rest(`/jobs/${encodeURIComponent(job.profile)}/${encodeURIComponent(job.id)}`, { method: 'PATCH', body })
+      host.notify({ kind: 'success', message: `Saved “${f.name || job.name}”` })
+      onSaved()
+    } catch (e) {
+      setErr(String(e?.message || e))
+    } finally { setBusy(false) }
+  }
+  return jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 }, children: [
+    jsxs('div', { children: [L('Name'), jsx(Input, { value: f.name, onChange: set('name') })] }),
+    jsxs('div', { children: [L('Schedule'), jsx(Input, { value: f.schedule, onChange: set('schedule'), placeholder: '0 9 * * *' }),
+      jsx('div', { className: 'mt-1 text-[0.6875rem] text-(--ui-text-tertiary)', children: 'Cron expression (0 9 * * 1-5), interval (every 2h, 30m), or a one-off time (2026-12-25T09:00:00-05:00).' })] }),
+    jsxs('div', { children: [L('Timezone'), jsx(Input, { value: f.timezone, onChange: set('timezone'), placeholder: TZ_HINT }),
+      jsx('div', { className: 'mt-1 text-[0.6875rem] text-(--ui-text-tertiary)', children: 'IANA name, e.g. America/New_York. Applies to cron expressions.' })] }),
+    jsxs('div', { children: [L('Deliver to'), jsx(Input, { value: f.deliver, onChange: set('deliver'), placeholder: 'origin, local, telegram, …' })] }),
+    jsxs('div', { children: [L('Prompt'), jsx(Textarea, { rows: 10, value: f.prompt, onChange: set('prompt') })] }),
+    err && jsx('div', { className: 'rounded border border-(--ui-accent) p-2 text-xs', children: err }),
+    jsxs('div', { style: { display: 'flex', gap: 8 }, children: [
+      jsx(Button, { type: 'button', disabled: busy, onClick: save, children: busy ? 'Saving…' : 'Save' }),
+      jsx(Button, { type: 'button', variant: 'ghost', disabled: busy, onClick: onCancel, children: 'Cancel' })
+    ] })
+  ] })
+}
+
+function Detail({ ctx, job, onClose, onChanged }) {
+  const [editing, setEditing] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const act = async action => {
@@ -174,7 +215,7 @@ function Detail({ job, onClose, onChanged }) {
     }
   }
   const failing = job.last_status && job.last_status !== 'ok'
-  return jsxs('aside', { className: 'flex shrink-0 flex-col gap-3 overflow-auto border-l border-(--ui-stroke-secondary) p-4', style: { width: '20rem' }, children: [
+  return jsxs('aside', { className: 'flex shrink-0 flex-col gap-3 overflow-auto border-l border-(--ui-stroke-secondary) p-4', style: { width: '22rem' }, children: [
     jsxs('div', { className: 'flex items-start justify-between gap-2', children: [
       jsx('div', { className: 'text-base font-semibold', children: job.name }),
       jsx(Button, { type: 'button', variant: 'ghost', size: 'sm', onClick: onClose, children: '✕' })
@@ -184,14 +225,16 @@ function Detail({ job, onClose, onChanged }) {
       jsx(Badge, { children: job.enabled ? (job.state || 'scheduled') : 'paused' }),
       failing && jsx(Badge, { children: `last: ${job.last_status}` })
     ] }),
-    jsx(Field, { label: 'Schedule', children: `${job.schedule}${job.timezone ? ` (${job.timezone})` : ''}` }),
-    jsx(Field, { label: 'Next run', children: fmt(job.next_run_at) }),
-    jsx(Field, { label: 'Last run', children: `${fmt(job.last_run_at)}${job.last_status ? ` · ${job.last_status}` : ''}` }),
-    job.last_error && jsx(Field, { label: 'Last error', children: job.last_error }),
-    jsx(Field, { label: 'Delivers to', children: job.deliver || 'local' }),
-    job.skills?.length > 0 && jsx(Field, { label: 'Skills', children: job.skills.join(', ') }),
-    jsx(Field, { label: 'Prompt', children: jsx('span', { className: 'whitespace-pre-wrap text-(--ui-text-secondary)', children: job.prompt || '—' }) }),
-    jsxs('div', { className: 'mt-auto flex flex-wrap gap-2 pt-2', children: [
+    editing && jsx(EditForm, { ctx, job, onCancel: () => setEditing(false), onSaved: () => { setEditing(false); onChanged() } }),
+    !editing && jsx(Field, { label: 'Schedule', children: `${job.schedule}${job.timezone ? ` (${job.timezone})` : ''}` }),
+    !editing && jsx(Field, { label: 'Next run', children: fmt(job.next_run_at) }),
+    !editing && jsx(Field, { label: 'Last run', children: `${fmt(job.last_run_at)}${job.last_status ? ` · ${job.last_status}` : ''}` }),
+    !editing && job.last_error && jsx(Field, { label: 'Last error', children: job.last_error }),
+    !editing && jsx(Field, { label: 'Delivers to', children: job.deliver || 'local' }),
+    !editing && job.skills?.length > 0 && jsx(Field, { label: 'Skills', children: job.skills.join(', ') }),
+    !editing && jsx(Field, { label: 'Prompt', children: jsx('span', { className: 'whitespace-pre-wrap text-(--ui-text-secondary)', children: job.prompt || '—' }) }),
+    !editing && jsxs('div', { className: 'mt-auto flex flex-wrap gap-2 pt-2', children: [
+      jsx(Button, { type: 'button', variant: 'outline', disabled: busy, onClick: () => setEditing(true), children: 'Edit' }),
       job.state !== 'completed' && jsx(Button, {
         type: 'button', variant: 'outline', disabled: busy,
         onClick: () => act(job.enabled ? 'pause' : 'resume'), children: job.enabled ? 'Pause' : 'Resume'
@@ -254,6 +297,7 @@ function Page({ ctx }) {
   return jsxs('div', { className: 'flex h-full min-h-0 flex-col', children: [
     jsxs('div', { className: 'flex flex-wrap items-center gap-2 border-b border-(--ui-stroke-secondary) px-4 py-2', children: [
       jsx('div', { className: 'mr-2 text-base font-semibold', children: 'Cron Calendar' }),
+      jsx('span', { className: 'text-[0.625rem] text-(--ui-text-quaternary)', children: 'v0.2' }),
       jsx(Button, { type: 'button', variant: 'outline', size: 'sm', onClick: () => shift(-1), children: '‹' }),
       jsx(Button, { type: 'button', variant: 'outline', size: 'sm', onClick: () => setAnchor(startOfDay(new Date())), children: 'Today' }),
       jsx(Button, { type: 'button', variant: 'outline', size: 'sm', onClick: () => shift(1), children: '›' }),
@@ -275,7 +319,7 @@ function Page({ ctx }) {
     ] }),
     jsxs('div', { className: 'flex min-h-0 flex-1', children: [
       jsx('div', { className: 'min-w-0 flex-1', children: body }),
-      selJob && jsx(Detail, { job: selJob, onClose: () => setSelected(null), onChanged: refresh })
+      selJob && jsx(Detail, { ctx, key: selected, job: selJob, onClose: () => setSelected(null), onChanged: refresh })
     ] })
   ] })
 }
